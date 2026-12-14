@@ -29,10 +29,10 @@ async function call(path: string, init: RequestInit = {}) {
   return response;
 }
 
-export async function loadThread(chart: string): Promise<CommentThread> {
+export async function loadThread(chart: string, signal?: AbortSignal): Promise<CommentThread | null> {
   if (!commentsBuildEnabled()) return { enabled: false };
-  try { return await (await call(`/api/comments?chart=${encodeURIComponent(chart)}`)).json() as CommentThread; }
-  catch { return { enabled: false }; }
+  try { return await (await call(`/api/comments?chart=${encodeURIComponent(chart)}`, { signal })).json() as CommentThread; }
+  catch { return null; } // A failed read is not a confirmed feature shutdown.
 }
 export async function loadCommentOverview(signal: AbortSignal): Promise<CommentOverview | null> {
   try { return await (await call('/api/comments/overview', { signal, credentials: 'omit' })).json() as CommentOverview; }

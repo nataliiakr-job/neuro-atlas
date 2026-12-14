@@ -1,5 +1,5 @@
 /* Chart comments (docs/chart-comments.md). Pop-out side panel, deep-page drawer, pins and the LabOS gate. */
-.atlas-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.atlas-comments-count { inline-size: 4ch; text-align: center; }
 
 /* Overview: beside the existing expand affordance, above the whole-card click target. */
 /* Reserve room for one wrapped title line without clipping the plot or changing individual card heights. */
@@ -8,12 +8,18 @@
 .atlas-comments-availability:hover { border-color: var(--accent); color: var(--accent); }
 .atlas-comments-availability:focus-visible { outline-offset: 1px; }
 .atlas-comments-availability .atlas-comment-avatar.is-sm { width: 16px; height: 16px; font-size: .5rem; }
-.metric-chart-rail :is(.metric-chart-card, .pc-card):has(.atlas-comments-availability) :is(.pc-card-title, .pc-trigger h3, .draft-popout-preview .draft-plot > figcaption) { padding-inline-end: 88px; }
-.metric-chart-rail :is(.metric-chart-card, .pc-card):has(.atlas-comments-availability .atlas-comments-faces) :is(.pc-card-title, .pc-trigger h3, .draft-popout-preview .draft-plot > figcaption) { padding-inline-end: 128px; }
+.metric-chart-rail :is(.metric-chart-card, .pc-card):has(.atlas-comments-availability) :is(.pc-card-title, .pc-trigger h3, .draft-popout-preview .draft-plot > figcaption) { padding-inline-end: 112px; }
+.metric-chart-rail :is(.metric-chart-card, .pc-card):has(.atlas-comments-availability .atlas-comments-faces) :is(.pc-card-title, .pc-trigger h3, .draft-popout-preview .draft-plot > figcaption) { padding-inline-end: 156px; }
 @media (max-width: 560px) {
   .atlas-comments-availability { min-height: 44px; margin-top: -7px; }
   .atlas-comments-availability .atlas-comments-faces { display: none; }
-  .metric-chart-rail :is(.metric-chart-card, .pc-card):has(.atlas-comments-availability .atlas-comments-faces) :is(.pc-card-title, .pc-trigger h3, .draft-popout-preview .draft-plot > figcaption) { padding-inline-end: 88px; }
+  .metric-chart-rail :is(.metric-chart-card, .pc-card):has(.atlas-comments-availability .atlas-comments-faces) :is(.pc-card-title, .pc-trigger h3, .draft-popout-preview .draft-plot > figcaption) { padding-inline-end: 112px; }
+}
+@media (max-width: 375px) {
+  /* On narrow cards a separate controls row preserves the full title and plot. */
+  .metrics-index[data-comments-catalog] { --metric-card-max-height: 360px; }
+  .metric-chart-rail :is(.metric-chart-card, .pc-card):has(.atlas-comments-availability) :is(.pc-card-title, .pc-trigger h3, .draft-popout-preview .draft-plot > figcaption),
+  .metric-chart-rail :is(.metric-chart-card, .pc-card):has(.atlas-comments-availability .atlas-comments-faces) :is(.pc-card-title, .pc-trigger h3, .draft-popout-preview .draft-plot > figcaption) { padding-inline-end: 0; padding-block-start: 35px; }
 }
 
 /* Pop-out: chart and comments side by side. */

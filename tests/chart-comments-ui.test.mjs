@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, {act} from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
+import { FieldVelocityGraphDetail } from '../src/components/field-velocity-graph.tsx';
 import { GoogleTrends } from '../src/components/google-trends.tsx';
 import { PaceReadings } from '../src/components/pace-readings.tsx';
 import { PerformanceCurves } from '../src/components/performance-curves.tsx';
 import { MetricsSection } from '../src/components/sections/metrics-section.tsx';
-import { FIELD_VELOCITY_GRAPHS } from '../src/data/field-velocity-links.ts';
+import { FIELD_VELOCITY_GRAPHS, fieldVelocityGraph } from '../src/data/field-velocity-links.ts';
 import { parseFeed } from '../src/lib/field-velocity/schema.ts';
 import { selectPace, selectPerformance } from '../src/lib/field-velocity/performance.ts';
 import { click, mount, settle } from './modal-helpers.mjs';
@@ -21,7 +23,12 @@ const root = () => React.createElement(MetricsSection, {
   engagementPreview: React.createElement(GoogleTrends, {flat:true, selection:['neurotech']}),
 });
 
-async function withCatalog(t, flag, verify) {
+const deepPage = () => React.createElement(FieldVelocityGraphDetail, {
+  entry: fieldVelocityGraph('latency-compression'),
+  pageHeading: React.createElement('h1', null, 'Latency compression'),
+});
+
+async function withCatalog(t, flag, verify, { page = root, firstOverview = overview } = {}) {
   const original = globalThis.fetch;
   const resizeObserver = globalThis.ResizeObserver;
   globalThis.ResizeObserver = class { observe() {} disconnect() {} };
@@ -34,9 +41,11 @@ async function withCatalog(t, flag, verify) {
     const path = String(url);
     if (!path.includes('/api/comments')) return Promise.reject(new Error('Not used by the comments test'));
     calls.push({path, credentials:init.credentials});
-    if (path.endsWith('/overview')) return Promise.resolve(++overviewRequests === 1 ? Response.json(overview) : Response.json({error:'unavailable'}, {status:503}));
+    if (path.endsWith('/overview')) return ++overviewRequests === 1
+      ? Promise.resolve(firstOverview).then(body => Response.json(body))
+      : Promise.resolve(Response.json({error:'unavailable'}, {status:503}));
     if (init.method === 'DELETE') return Promise.resolve(new Response(null, {status:204}));
-    return delayed.promise.then(body => Response.json(body));
+    return delayed.promise.then(body => body instanceof Response ? body : Response.json(body));
   };
   t.after(() => {
     globalThis.fetch = original;
@@ -44,10 +53,131 @@ async function withCatalog(t, flag, verify) {
     if (previous === undefined) delete process.env.NEXT_PUBLIC_ATLAS_COMMENTS;
     else process.env.NEXT_PUBLIC_ATLAS_COMMENTS = previous;
   });
-  const cleanup = await mount(root(), '', window => { window.confirm = () => true; });
+  const cleanup = await mount(page(), '', window => { window.confirm = () => true; });
   try { await verify(calls, delayed); }
   finally { await cleanup(); }
 }
+
+test('enabled overview and deep pages ship their comment controls in HTML without fetching private data', () => {
+  const previous = process.env.NEXT_PUBLIC_ATLAS_COMMENTS;
+  process.env.NEXT_PUBLIC_ATLAS_COMMENTS = 'true';
+  try {
+    const catalog = renderToStaticMarkup(root());
+    const detail = renderToStaticMarkup(deepPage());
+    assert.ok(catalog.includes(`data-chart-comments-availability="${slug}"`), 'overview Comments must exist before hydration');
+    assert.ok(detail.includes('data-chart-comments-trigger'), 'deep-page Comments must exist before hydration');
+    assert.ok(!detail.includes('data-comments-sign-in'), 'no viewer-specific state in the initial HTML');
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_ATLAS_COMMENTS;
+    else process.env.NEXT_PUBLIC_ATLAS_COMMENTS = previous;
+  }
+});
+
+test('an overview badge opens the pop-out before the overview count arrives', async t => {
+  const summary = Promise.withResolvers();
+  await withCatalog(t, 'true', async (calls, thread) => {
+    const badge = document.querySelector(`[data-chart-comments-availability="${slug}"]`);
+    assert.ok(badge, 'the badge exists while count data is pending');
+    assert.equal(badge.getAttribute('aria-label'), 'Comments on Neurotech search terms');
+    assert.ok(!badge.textContent.includes('0'), 'unknown is not zero');
+    await click(badge);
+    const panel = document.querySelector('dialog[open] [data-chart-comments="panel"]');
+    assert.ok(panel, 'the badge opens the chart discussion without waiting for the overview API');
+    assert.match(panel.textContent, /Loading comments/);
+    assert.equal(calls.filter(c => c.path.endsWith(`?chart=${slug}`)).length, 1);
+    await act(async () => summary.resolve(overview));
+    assert.ok(badge.isConnected);
+    assert.equal(badge.getAttribute('aria-label'), '4 comments on Neurotech search terms');
+    await act(async () => thread.resolve({enabled:true,signedIn:false,teaser:overview.charts[slug]}));
+    assert.ok(panel.querySelector('[data-comments-sign-in]'));
+  }, { firstOverview: summary.promise });
+});
+
+test('the deep-page button opens a loading drawer and stays the same button when the count arrives', async t => {
+  await withCatalog(t, 'true', async (calls, delayed) => {
+    const button = document.querySelector('[data-chart-comments-trigger]');
+    assert.ok(button, 'the deep-page button does not wait for the thread');
+    assert.equal(button.getAttribute('aria-label'), 'Comments on Latency compression');
+    assert.ok(!button.textContent.includes('0'), 'the pending count is not shown as zero');
+    await click(button);
+    const drawer = document.querySelector('[data-chart-comments="drawer"]');
+    assert.equal(drawer.getAttribute('aria-hidden'), 'false');
+    assert.match(drawer.textContent, /Loading comments/);
+    assert.ok(document.activeElement === drawer.querySelector('.atlas-comments-close'));
+    await act(async () => delayed.resolve({enabled:true,signedIn:false,teaser:{count:0,people:[]}}));
+    assert.ok(button === document.querySelector('[data-chart-comments-trigger]'));
+    assert.equal(button.getAttribute('aria-label'), '0 comments on Latency compression');
+    assert.ok(drawer.querySelector('[data-comments-sign-in]'));
+    assert.equal(calls.filter(c => c.path.endsWith('?chart=latency-compression')).length, 1, 'opening must not duplicate the in-flight request');
+    await click(drawer.querySelector('.atlas-comments-close'));
+    assert.ok(document.activeElement === button);
+  }, { page: deepPage });
+});
+
+test('a temporary thread failure leaves the open drawer usable and retries explicitly', async t => {
+  await withCatalog(t, 'true', async (calls, delayed) => {
+    const button = document.querySelector('[data-chart-comments-trigger]');
+    await click(button);
+    await act(async () => delayed.resolve(Response.json({error:'unavailable'}, {status:503})));
+    const drawer = document.querySelector('[data-chart-comments="drawer"]');
+    assert.equal(drawer.getAttribute('aria-hidden'), 'false');
+    assert.match(drawer.textContent, /Comments couldn’t load/);
+    assert.ok(!drawer.querySelector('[data-comments-sign-in]'));
+    const previous = globalThis.fetch;
+    let retried = false;
+    globalThis.fetch = (url, init) => {
+      if (!String(url).endsWith('?chart=latency-compression')) return previous(url, init);
+      retried = true;
+      assert.equal(init.cache, 'no-store');
+      return Promise.resolve(Response.json({enabled:true,signedIn:false,teaser:{count:2,people:['Fixture']}}));
+    };
+    const retry = [...drawer.querySelectorAll('button')].find(el => el.textContent === 'Try again');
+    retry.focus();
+    try { await click(retry); }
+    finally { globalThis.fetch = previous; }
+    assert.equal(calls.filter(c => c.path.endsWith('?chart=latency-compression')).length, 1);
+    assert.ok(retried);
+    assert.equal(button.getAttribute('aria-label'), '2 comments on Latency compression');
+    assert.ok(drawer.querySelector('[data-comments-sign-in]'));
+    assert.ok(document.activeElement === drawer.querySelector('.atlas-comments-close'), 'retry preserves keyboard focus within the drawer');
+  }, { page: deepPage });
+});
+
+test('an explicit server disable leaves an already-open drawer dismissible, then hides the control', async t => {
+  await withCatalog(t, 'true', async (_calls, delayed) => {
+    await click(document.querySelector('[data-chart-comments-trigger]'));
+    await act(async () => delayed.resolve({enabled:false}));
+    const drawer = document.querySelector('[data-chart-comments="drawer"]');
+    assert.match(drawer.textContent, /Comments are turned off/);
+    assert.ok(!drawer.querySelector('[data-comments-sign-in]'));
+    await click(drawer.querySelector('.atlas-comments-close'));
+    assert.equal(document.querySelector('[data-chart-comments-trigger]'), null);
+    assert.ok(document.activeElement?.matches('[data-graph-view-tab][aria-selected="true"]'));
+  }, { page: deepPage });
+});
+
+test('a disabled response moves focus from the disappearing deep button to the chart toolbar', async t => {
+  await withCatalog(t, 'true', async (_calls, delayed) => {
+    document.querySelector('[data-chart-comments-trigger]').focus();
+    await act(async () => delayed.resolve({enabled:false}));
+    assert.equal(document.querySelector('[data-chart-comments-trigger]'), null);
+    assert.ok(document.activeElement?.matches('[data-graph-view-tab][aria-selected="true"]'));
+  }, { page: deepPage });
+});
+
+test('closing a pop-out after its pending comment badge is removed focuses the same chart’s expand button', async t => {
+  const summary = Promise.withResolvers();
+  await withCatalog(t, 'true', async (_calls, delayed) => {
+    const badge = document.querySelector(`[data-chart-comments-availability="${slug}"]`);
+    badge.focus();
+    await click(badge);
+    await act(async () => { summary.resolve({enabled:false}); delayed.resolve({enabled:false}); });
+    assert.ok(!badge.isConnected);
+    await click(document.querySelector('dialog[open] .pc-modal-close'));
+    for (let i = 0; i < 20 && document.querySelector('dialog[open]'); i++) await settle();
+    assert.ok(document.activeElement === document.querySelector('[data-trends-card="neurotech"] button.pc-trigger'));
+  }, { firstOverview: summary.promise });
+});
 
 test('overview badge uses one public metadata request and opens the exact existing chart dialog', async t => {
   await withCatalog(t, 'true', async calls => {

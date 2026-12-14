@@ -54,7 +54,14 @@ export function ChartCommentsOverview({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!commentsBuildEnabled()) return;
     const request = new AbortController();
-    void loadCommentOverview(request.signal).then(value => { if (value && !request.signal.aborted) setOverview(value); });
+    void loadCommentOverview(request.signal).then(value => {
+      if (!value || request.signal.aborted) return;
+      const active = document.activeElement;
+      if (!value.enabled && active?.matches("[data-chart-comments-availability]")) {
+        active.parentElement?.querySelector<HTMLElement>("button.pc-trigger, button[data-draft-popout-trigger]")?.focus({ preventScroll: true });
+      }
+      setOverview(value);
+    });
     return () => request.abort();
   }, [revision]);
   return <OverviewContext.Provider value={useMemo(() => ({ overview, refresh }), [overview, refresh])}>{children}</OverviewContext.Provider>;
@@ -64,33 +71,53 @@ function CommentIcon() {
   return <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" /></svg>;
 }
 
+const commentsLabel = (title: string, count?: number) => count === undefined
+  ? `Comments on ${title}` : `${count} ${count === 1 ? "comment" : "comments"} on ${title}`;
+
+function CommentCount({ count }: { count?: number }) {
+  return <span className="atlas-comments-count" aria-hidden="true">{count === undefined ? "—" : count > 999 ? "999+" : count}</span>;
+}
+
 export function ChartCommentsAvailability({ anchor }: { anchor: string }) {
-  const overview = useContext(OverviewContext)?.overview;
-  if (!overview?.enabled) return null;
+  const context = useContext(OverviewContext);
+  if (!context || !commentsBuildEnabled() || context.overview?.enabled === false) return null;
   const chart = fieldVelocityGraph(anchor);
   if (!chart) return null;
-  const { count, people } = overview.charts[chart.slug] ?? { count: 0, people: [] };
-  const label = `${count} ${count === 1 ? "comment" : "comments"} on ${chart.title}`;
+  const summary = context.overview?.enabled ? context.overview.charts[chart.slug] ?? { count: 0, people: [] } : undefined;
+  const label = commentsLabel(chart.title, summary?.count);
   return <button type="button" className="atlas-comments-availability" data-chart-comments-availability={chart.slug}
     aria-label={label} title={label} aria-haspopup="dialog" onClick={event => {
       setPerformanceFocusReturn(event.currentTarget);
       navigatePerformance(anchor);
     }}>
-    {people.length > 0 && <span className="atlas-comments-faces" aria-hidden="true">{people.slice(0, 3).map(name => <Avatar key={name} name={name} size="sm" />)}</span>}
-    <CommentIcon />{count > 999 ? "999+" : count}
+    {!!summary?.people.length && <span className="atlas-comments-faces" aria-hidden="true">{summary.people.slice(0, 3).map(name => <Avatar key={name} name={name} size="sm" />)}</span>}
+    <CommentIcon /><CommentCount count={summary?.count} />
   </button>;
 }
 
 /** Shared state for one chart's thread. */
-function useThread(entry: FieldVelocityGraph) {
-  const [thread, setThread] = useState<CommentThread | null>(null);
-  const reload = useCallback(async () => { setThread(await loadThread(entry.slug)); }, [entry.slug]);
-  useEffect(() => { if (!commentsBuildEnabled()) return; let live = true; void loadThread(entry.slug).then(value => { if (live) setThread(value); }); return () => { live = false; }; }, [entry.slug]);
-  return { thread, reload };
+function useThread(entry: FieldVelocityGraph, onDisabled?: () => void) {
+  const [thread, setThread] = useState<CommentThread | null>();
+  const pending = useRef<AbortController | null>(null);
+  const reload = useCallback(async () => {
+    pending.current?.abort();
+    const request = pending.current = new AbortController();
+    const value = await loadThread(entry.slug, request.signal);
+    if (!request.signal.aborted) {
+      if (value?.enabled === false) onDisabled?.();
+      setThread(value);
+    }
+  }, [entry.slug, onDisabled]);
+  const retry = () => { setThread(undefined); void reload(); };
+  useEffect(() => {
+    if (!commentsBuildEnabled()) return;
+    void reload();
+    return () => pending.current?.abort();
+  }, [reload]);
+  return { thread, reload, retry };
 }
 
-export function commentCount(thread: CommentThread | null) {
-  if (!thread?.enabled) return 0;
+export function commentCount(thread: Extract<CommentThread, { enabled: true }>) {
   if (!thread.signedIn) return thread.teaser.count;
   return thread.comments.reduce((n, c) => n + 1 + c.replies.length, 0);
 }
@@ -180,7 +207,7 @@ function CommentsBody({ entry, thread, reload, chartRoot, onApplyView, onWantOpe
 
   function signIn() {
     stopSignIn.current?.(); setError("");
-    stopSignIn.current = openLabosSignIn(() => { void loadThread(entry.slug).then(value => { if (value.enabled && value.signedIn) { stopSignIn.current?.(); stopSignIn.current = null; void reload().then(() => textarea.current?.focus()); } }); });
+    stopSignIn.current = openLabosSignIn(() => { void loadThread(entry.slug).then(value => { if (value?.enabled && value.signedIn) { stopSignIn.current?.(); stopSignIn.current = null; void reload().then(() => textarea.current?.focus()); } }); });
     if (!stopSignIn.current) setError("Your browser blocked the sign-in window. Allow pop-ups for this site and try again.");
   }
   async function run(action: () => Promise<unknown>) {
@@ -252,50 +279,76 @@ function CommentsBody({ entry, thread, reload, chartRoot, onApplyView, onWantOpe
   </div>;
 }
 
+function ThreadStatus({ thread, retry }: { thread: CommentThread | null | undefined; retry: () => void }) {
+  if (thread === null) return <div className="atlas-comments-empty">
+    <p role="status">Comments couldn’t load.</p>
+    <button type="button" className="atlas-comment-link" onClick={retry}>Try again</button>
+  </div>;
+  return <p className="atlas-comments-empty" role="status">{thread?.enabled === false ? "Comments are turned off for this chart." : "Loading comments…"}</p>;
+}
+
 /** Build-enabled pop-outs reserve this column on the first render. Access still depends on the server. */
 export function ChartCommentsPanel({ entry }: { entry: FieldVelocityGraph }) {
-  const { thread, reload } = useThread(entry);
+  const { thread, reload, retry } = useThread(entry);
   const anchor = useRef<HTMLElement>(null);
   const chartRoot = useCallback(() => anchor.current?.closest(".pc-modal-split")?.querySelector<HTMLElement>(":scope > .pc-detail") ?? null, []);
   if (thread && !thread.enabled) return null;
   return <aside ref={anchor} className="atlas-comments-panel" aria-label="Comments" data-chart-comments="panel">
     <div className="atlas-comments-head"><h3>Comments</h3>{thread?.enabled && <span>{commentCount(thread)}</span>}</div>
-    <div className="atlas-comments-scroll" aria-busy={thread === null}>{thread?.enabled
+    <div className="atlas-comments-scroll" aria-busy={thread === undefined}>{thread?.enabled
       ? <CommentsBody entry={entry} thread={thread} reload={reload} chartRoot={chartRoot} />
-      : <p className="atlas-comments-empty" role="status">Loading comments…</p>}</div>
+      : <ThreadStatus thread={thread} retry={() => {
+        anchor.current?.closest("dialog")?.querySelector<HTMLElement>(".pc-modal-close")?.focus({ preventScroll: true });
+        retry();
+      }} />}</div>
   </aside>;
 }
 
 /** Deep-page button plus NYT-style slide-out drawer from the right. */
 export function ChartCommentsDrawer({ entry }: { entry: FieldVelocityGraph }) {
-  const { thread, reload } = useThread(entry);
-  const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const toolbarFallback = useCallback(() => {
+    const toolbar = trigger.current?.closest(".graph-view-toolbar");
+    return toolbar?.querySelector<HTMLElement>('.graph-view-tabs:not([hidden]) [aria-selected="true"]')
+      ?? toolbar?.querySelector<HTMLElement>('.graph-view-actions button:not([disabled])');
+  }, []);
+  const onDisabled = useCallback(() => {
+    if (trigger.current === document.activeElement && trigger.current?.getAttribute("aria-expanded") === "false") {
+      toolbarFallback()?.focus({ preventScroll: true });
+    }
+  }, [toolbarFallback]);
+  const { thread, reload, retry } = useThread(entry, onDisabled);
+  const [open, setOpen] = useState(false);
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const chartRoot = useCallback(() => document.querySelector<HTMLElement>("[data-graph-chart]"), []);
+  const off = thread?.enabled === false;
+  const close = useCallback(() => {
+    setOpen(false);
+    (off ? toolbarFallback() : trigger.current)?.focus({ preventScroll: true });
+  }, [off, toolbarFallback]);
   useLayoutEffect(() => { if (open) closeRef.current?.focus({ preventScroll: true }); }, [open]);
   useEffect(() => {
     if (!open) return;
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); trigger.current?.focus({ preventScroll: true }); } };
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); close(); } };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
-  }, [open]);
-  if (!thread?.enabled) return null;
-  const count = commentCount(thread);
-  const close = () => { setOpen(false); trigger.current?.focus({ preventScroll: true }); };
+  }, [open, close]);
+  if (!commentsBuildEnabled() || (off && !open)) return null;
+  const count = thread?.enabled ? commentCount(thread) : undefined;
   return <>
-    <button ref={trigger} type="button" className="atlas-comments-trigger" aria-haspopup="dialog" aria-expanded={open} data-chart-comments-trigger onClick={() => setOpen(o => !o)}>
-      <CommentIcon />
-      <span>{count}</span><span className="atlas-visually-hidden"> comments</span></button>
-    {mounted && createPortal(<>
+    <button ref={trigger} type="button" className="atlas-comments-trigger" aria-haspopup="dialog" aria-expanded={open} aria-label={commentsLabel(entry.title, count)} data-chart-comments-trigger onClick={() => open ? close() : setOpen(true)}>
+      <CommentIcon /><CommentCount count={count} /></button>
+    {mounted && (open || thread?.enabled) && createPortal(<>
       <div className={`atlas-comments-scrim${open ? " is-open" : ""}`} onClick={close} aria-hidden="true" />
       <section className={`atlas-comments-drawer${open ? " is-open" : ""}`} role="dialog" aria-modal="false" aria-label={`Comments on ${entry.title}`} aria-hidden={!open} inert={!open} data-chart-comments="drawer">
         <div className="atlas-comments-drawer-top"><nav className="atlas-comments-crumb" aria-label="Location"><LabosMark size={22} /><i aria-hidden="true">›</i><b>Neuro Atlas</b><i aria-hidden="true">›</i><span>Comments</span></nav>
           <button ref={closeRef} type="button" className="atlas-comments-close" aria-label="Close comments" onClick={close}><span aria-hidden="true">×</span></button></div>
-        <h2 className="atlas-comments-drawer-title"><b>{count} {count === 1 ? "comment" : "comments"} on</b> {entry.title}</h2>
+        <h2 className="atlas-comments-drawer-title"><b>{count === undefined ? "Comments on" : `${count} ${count === 1 ? "comment" : "comments"} on`}</b> {entry.title}</h2>
         <p className="atlas-comments-drawer-note">Open to the Protocol Labs network. Keep it about the data: sources, method, interpretation.</p>
-        <div className="atlas-comments-scroll"><CommentsBody entry={entry} thread={thread} reload={reload} chartRoot={chartRoot} onApplyView={close} onWantOpen={() => setOpen(true)} /></div>
+        <div className="atlas-comments-scroll" aria-busy={thread === undefined}>{thread?.enabled
+          ? <CommentsBody entry={entry} thread={thread} reload={reload} chartRoot={chartRoot} onApplyView={close} onWantOpen={() => setOpen(true)} />
+          : <ThreadStatus thread={thread} retry={() => { closeRef.current?.focus({ preventScroll: true }); retry(); }} />}</div>
       </section>
     </>, document.body)}
   </>;

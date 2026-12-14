@@ -100,7 +100,7 @@ export function ChartModal({ id, title, children, returnFocus, offscreen = false
       dialog.close();
       releaseScroll();
       if (!document.querySelector("dialog[open]")) {
-        restoreFocusAfterPaneReveal(originRef.current);
+        restoreFocusAfterPaneReveal(originRef.current?.isConnected ? originRef.current : trigger);
       }
     };
   }, [returnFocus, offscreen]);
@@ -135,7 +135,7 @@ export function ChartModal({ id, title, children, returnFocus, offscreen = false
         <span className="pc-modal-close-label">Close</span>
       </button><div className="mx-actions" ref={slotRef("actions")} /></header>
       {/* Comments sit beside the chart in a pop-out (docs/chart-comments.md); off unless built and configured. */}
-      {entry && commentsBuildEnabled() ? <div className="pc-modal-split">{body}<ChartCommentsPanel entry={entry} /></div> : body}
+      {entry && commentsBuildEnabled() ? <div className="pc-modal-split">{body}<ChartCommentsPanel key={entry.slug} entry={entry} /></div> : body}
     </div>
   </dialog>;
 }

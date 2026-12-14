@@ -6,7 +6,8 @@ Readers signed in with LabOS can discuss a chart where they read it: beside the 
 
 - **Overview** (`/field-velocity`): a comment count beside each chart's expand control. When people have commented, desktop shows up to three initials. Both controls open the same chart.
 - **Pop-out** (`/field-velocity#<chart>`): the chart and Comments panel open together. The panel shows a loading status until its thread arrives and stacks below the chart on narrow screens.
-- **Deep page** (`/field-velocity/<chart>`): a 💬 count button next to the Chart/Data tabs opens a drawer from the right, modelled on newspaper comment drawers. Esc, × or the scrim closes it.
+- **Deep page** (`/field-velocity/<chart>`): a 💬 count button next to the Chart/Data tabs opens a drawer from the right. Esc, × or the scrim closes it.
+- The overview and deep-page controls render with the chart when the public build flag is enabled. A dash stands for an unknown count, never zero; the button can open the discussion while the count or thread is in flight. A temporary thread failure offers a retry in place.
 - **Signed out**: a "Join the conversation" card with the Protocol Labs mark, the number of people in the thread, **Continue with LabOS** and **Create a free account** (both open LabOS sign-in, where new members can register). Below it, a blurred placeholder. The server sends signed-out readers only the count and commenter names, never comment text.
 - **Signed in**:
   - Composer (Enter posts, Shift+Enter adds a line), "posting as <name>" and Sign out.
@@ -25,7 +26,7 @@ Readers signed in with LabOS can discuss a chart where they read it: beside the 
 | `ATLAS_COMMENTS_MODERATOR_UIDS` | Optional, comma-separated exact LabOS member IDs. Unset means no moderators. Use `ATLAS_COMMENTS_STAGING_MODERATOR_UIDS` for the isolated dev identities only. |
 | LabOS sign-in | Required. See [labos-sign-in.md](labos-sign-in.md), including `NEXT_PUBLIC_LABOS_SIGN_IN=true`. |
 
-If the server configuration is missing, the comment reads answer `{enabled:false}`. The overview and deep-page controls stay hidden, and a build-enabled pop-out returns to the chart-only layout.
+If the server configuration is missing, the comment reads answer `{enabled:false}`. The overview and deep-page controls are removed when that response arrives, and a build-enabled pop-out returns to the chart-only layout. If a drawer is already open, it explains that comments are off until dismissed. The initial HTML includes only the control, never a thread or viewer state.
 
 ### Isolated staging
 
