@@ -143,6 +143,24 @@ test('a temporary thread failure leaves the open drawer usable and retries expli
   }, { page: deepPage });
 });
 
+test('signed-out chart readers are offered account creation first and can still sign in', async t => {
+  await withCatalog(t, 'true', async (_calls, delayed) => {
+    await click(document.querySelector('[data-chart-comments-trigger]'));
+    await act(async () => delayed.resolve({enabled:true,signedIn:false,teaser:{count:0,people:[]}}));
+    const gate = document.querySelector('[data-comments-gate]');
+    assert.match(gate.querySelector('p').textContent, /LabOS is the Protocol Labs network’s member platform/);
+    assert.match(gate.querySelector('p').textContent, /Your name is shown with your comments/);
+    const buttons = [...gate.querySelectorAll('button')];
+    assert.deepEqual(buttons.map(button => button.textContent), ['Create a free account', 'Already have an account? Sign in']);
+    const opened = [];
+    window.open = url => { opened.push(url); return null; };
+    await click(buttons[0]);
+    await click(buttons[1]);
+    const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
+    assert.deepEqual(opened, [`${base}/api/labos/start?mode=signup`, `${base}/api/labos/start`]);
+  }, { page: deepPage });
+});
+
 test('an explicit server disable leaves an already-open drawer dismissible, then hides the control', async t => {
   await withCatalog(t, 'true', async (_calls, delayed) => {
     await click(document.querySelector('[data-chart-comments-trigger]'));

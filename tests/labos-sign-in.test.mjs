@@ -48,6 +48,23 @@ test('start sends the window to LabOS with the fixed callback and a state bound 
   assert.match(cookies(started)[0], new RegExp(`^__Secure-atlas-labos-state=${state}; Path=${base}/api/labos; Max-Age=600; HttpOnly; SameSite=Lax; Secure$`));
 });
 
+test('account creation opens the LabOS partner page without the automatic login dialog', async () => {
+  const labos = redeemer();
+  const signIn = createLabosSignIn({env, fetch:labos.fetch});
+  const started = await signIn.start(get('start?mode=signup'));
+  const target = new URL(started.headers.get('location'));
+  assert.equal(started.status, 302);
+  assert.equal(`${target.origin}${target.pathname}${target.hash}`, 'https://os.pl.xyz/sign-in');
+  const backlink = new URL(target.searchParams.get('backlink'), target.origin);
+  assert.equal(`${backlink.origin}${backlink.pathname}`, 'https://os.pl.xyz/sign-in/authorize');
+  assert.equal(backlink.searchParams.get('redirect_uri'), `${origin}${base}/api/labos/callback`);
+  const state = backlink.searchParams.get('state');
+  assert.match(state, /^[A-Za-z0-9_-]{43}$/);
+  const done = await signIn.callback(get(`callback?state=${state}&code=one-time-code`, {Cookie:pair(cookies(started)[0])}));
+  assert.equal(done.status, 200);
+  assert.equal(labos.calls.length, 1);
+});
+
 test('callback redeems the code server to server and keeps only an Atlas session cookie', async () => {
   const {signIn, labos, done, session} = await signedIn();
   assert.equal(done.status, 200);

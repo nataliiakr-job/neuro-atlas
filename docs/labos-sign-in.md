@@ -4,9 +4,9 @@ Off by default. Chart comments ([chart-comments.md](chart-comments.md)) use it t
 
 ## Flow
 
-1. A signed-out reader sees the comments gate and picks **Continue with LabOS** (or **Create a free account**).
-2. **Sign in with LabOS** opens `/api/labos/start` in a small window. Atlas sets a short-lived state cookie and sends the window to LabOS (`/sign-in/authorize?redirect_uri=…&state=…`).
-3. LabOS signs the reader in (or lets them create an account) and returns to `/api/labos/callback?state=…&code=…`.
+1. A signed-out reader sees **Create a free account** first and **Already have an account? Sign in** underneath.
+2. Both actions open a small window through `/api/labos/start`. Atlas sets a short-lived state cookie. **Sign in** goes straight to LabOS `/sign-in/authorize`. **Create a free account** opens the LabOS partner page with that authorization URL as its backlink, omitting the hash that automatically opens the login dialog.
+3. A new reader chooses **Create an account** on the LabOS partner page. LabOS owns that form and currently requires this extra click. Once the reader is signed in, LabOS returns to `/api/labos/callback?state=…&code=…`.
 4. Atlas checks the state against the cookie and redeems the one-time code server to server: `POST {LABOS_API_ORIGIN}/v1/integrations/sign-in/redeem` with the integration key. LabOS answers with the member's profile; Atlas keeps only the member id and name.
 5. Atlas sets its own signed session cookie, the window tells the page it is done and closes, and the thread and composer load.
 

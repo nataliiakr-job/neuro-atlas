@@ -8,7 +8,7 @@ Readers signed in with LabOS can discuss a chart where they read it: beside the 
 - **Pop-out** (`/field-velocity#<chart>`): the chart and Comments panel open together. The panel shows a loading status until its thread arrives and stacks below the chart on narrow screens.
 - **Deep page** (`/field-velocity/<chart>`): a 💬 count button next to the Chart/Data tabs opens a drawer from the right. Esc, × or the scrim closes it.
 - The overview and deep-page controls render with the chart when the public build flag is enabled. A dash stands for an unknown count, never zero; the button can open the discussion while the count or thread is in flight. A temporary thread failure offers a retry in place.
-- **Signed out**: a "Join the conversation" card with the Protocol Labs mark, the number of people in the thread, **Continue with LabOS** and **Create a free account** (both open LabOS sign-in, where new members can register). Below it, a blurred placeholder. The server sends signed-out readers only the count and commenter names, never comment text.
+- **Signed out**: the "Join the conversation" card explains LabOS, puts **Create a free account** first, and offers **Already have an account? Sign in** underneath. Below it, a blurred placeholder. The server sends signed-out readers only the count and commenter names, never comment text.
 - **Signed in**:
   - Composer (Enter posts, Shift+Enter adds a line), "posting as <name>" and Sign out.
   - **Pins**: hovering the chart shows a ghost pin; a click (not a drag, which stays the chart's range comparison) pins the next comment to that spot. Pins are numbered on the chart and in the thread; hovering one highlights the other.

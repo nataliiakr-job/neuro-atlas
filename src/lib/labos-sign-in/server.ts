@@ -96,9 +96,16 @@ export function createLabosSignIn(options: Options = {}) {
     if (!sameOrigin(request, false)) return json({error:'forbidden'}, 403);
     if (!ready) return json({error:'unavailable'}, 503);
     const state = randomBytes(32).toString('base64url');
-    const target = new URL('/sign-in/authorize', signInOrigin!);
-    target.searchParams.set('redirect_uri', callbackUrl);
-    target.searchParams.set('state', state);
+    const authorize = new URL('/sign-in/authorize', signInOrigin!);
+    authorize.searchParams.set('redirect_uri', callbackUrl);
+    authorize.searchParams.set('state', state);
+    let target = authorize;
+    if (new URL(request.url).searchParams.get('mode') === 'signup') {
+      // LabOS's partner page offers account creation. Going there without #login
+      // skips the automatic login dialog and preserves the normal authorization return.
+      target = new URL('/sign-in', authorize.origin);
+      target.searchParams.set('backlink', authorize.pathname + authorize.search);
+    }
     return new Response(null, {status:302, headers:{...headers, Location:target.toString(), 'Set-Cookie':setState(state, STATE_SECONDS)}});
   }
   async function callback(request: Request) {

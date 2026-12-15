@@ -9,6 +9,7 @@ import { commentView, describeView, viewChange } from "@/lib/comments/view";
 import { commentsBuildEnabled, deleteComment, editComment, loadCommentOverview, loadThread, postComment, reactToComment, signOutOfLabos, CommentsError } from "@/lib/comments-client";
 import { navigatePerformance, setPerformanceFocusReturn } from "@/lib/field-velocity/navigation";
 import { openLabosSignIn } from "@/lib/labos-sign-in-client";
+import type { LabosEntry } from "@/lib/labos-sign-in/contracts";
 import { LabosMark } from "./labos-mark";
 import { CommentPins } from "./comment-pins";
 
@@ -205,10 +206,10 @@ function CommentsBody({ entry, thread, reload, chartRoot, onApplyView, onWantOpe
   const pinned = useMemo(() => comments.filter(c => c.pin).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)), [comments]);
   const pinNumber = (c: ChartComment) => pinned.indexOf(c) + 1;
 
-  function signIn() {
+  function signIn(entryMode: LabosEntry) {
     stopSignIn.current?.(); setError("");
-    stopSignIn.current = openLabosSignIn(() => { void loadThread(entry.slug).then(value => { if (value?.enabled && value.signedIn) { stopSignIn.current?.(); stopSignIn.current = null; void reload().then(() => textarea.current?.focus()); } }); });
-    if (!stopSignIn.current) setError("Your browser blocked the sign-in window. Allow pop-ups for this site and try again.");
+    stopSignIn.current = openLabosSignIn(entryMode, () => { void loadThread(entry.slug).then(value => { if (value?.enabled && value.signedIn) { stopSignIn.current?.(); stopSignIn.current = null; void reload().then(() => textarea.current?.focus()); } }); });
+    if (!stopSignIn.current) setError("Your browser blocked the LabOS window. Allow pop-ups for this site and try again.");
   }
   async function run(action: () => Promise<unknown>) {
     setBusy(true); setError("");
@@ -244,9 +245,9 @@ function CommentsBody({ entry, thread, reload, chartRoot, onApplyView, onWantOpe
           <small>{people.length > 0 && <span className="atlas-comments-faces" aria-hidden="true">{people.map(p => <Avatar key={p} name={p} size="sm" />)}</span>}
             {count ? `${people.length} ${people.length === 1 ? "person is" : "people are"} discussing this chart` : "Be the first to comment on this chart"}</small>
         </div></div>
-        <p>Comments on Neuro Atlas are open to the Protocol Labs network. Sign in with LabOS to read the discussion, pin notes to the data and reply. Your name is shown with what you write.</p>
-        <button type="button" className="atlas-comments-labos" data-comments-sign-in onClick={signIn}><LabosMark size={18} />Continue with LabOS</button>
-        <button type="button" className="atlas-comments-new" onClick={signIn}>New here? <u>Create a free account</u></button>
+        <p>LabOS is the Protocol Labs network’s member platform. A free account lets you read discussions, pin notes to charts, and reply. Your name is shown with your comments.</p>
+        <button type="button" className="atlas-comments-labos" data-comments-sign-up onClick={() => signIn("signup")}><LabosMark size={18} />Create a free account</button>
+        <button type="button" className="atlas-comments-existing" data-comments-sign-in onClick={() => signIn("signin")}>Already have an account? <u>Sign in</u></button>
       </div>
       {count > 0 && <div className="atlas-comments-veil" aria-hidden="true">{Array.from({ length: Math.min(count, 4) }, (_, i) => <div key={i} className="atlas-comments-veil-row"><span /><div><i /><i /><i /></div></div>)}</div>}
     </div>;
