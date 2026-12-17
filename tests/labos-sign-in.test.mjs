@@ -135,3 +135,92 @@ test('browser client asks nothing without the build switch, and treats anything 
   for (const body of [() => Response.json({enabled:true, connected:true}), () => Response.json({saved:true}, {status:202}), () => Response.json({enabled:true, signedIn:true, name:'Ada', email:'x'}), () => new Response('nope', {status:500}), () => { throw Error('offline'); }])
     assert.deepEqual(await labosSession(win(body)), {enabled:false, signedIn:false, name:null});
 });
+
+const post = (path, body, headers = {}) => new Request(`${origin}${base}/api/labos/${path}`, {method:'POST', headers:{Origin:origin, 'Content-Type':'application/json', ...headers}, body:JSON.stringify(body)});
+
+test('Google and GitHub go straight to the provider through the LabOS API, with the same callback and state', async () => {
+  for (const provider of ['google', 'github']) {
+    const signIn = createLabosSignIn({env});
+    const started = await signIn.start(get(`start?provider=${provider}`));
+    const target = new URL(started.headers.get('location'));
+    assert.equal(started.status, 302);
+    assert.equal(`${target.origin}${target.pathname}`, `https://directory.os.pl.xyz/v1/partner-sign-in/${provider}/start`);
+    assert.equal(target.searchParams.get('redirect_uri'), `${origin}${base}/api/labos/callback`);
+    assert.equal(target.searchParams.get('state'), pair(cookies(started)[0]).split('=')[1]);
+  }
+  const other = await createLabosSignIn({env}).start(get('start?provider=facebook'));
+  assert.equal(new URL(other.headers.get('location')).pathname, '/sign-in/authorize');
+});
+
+test('email code: send, then a member signs in and gets the Atlas session, with no email kept', async () => {
+  const calls = [];
+  const replies = {send:{token:'otp-token'}, verify:{status:'signed_in', member}};
+  const signIn = createLabosSignIn({env, fetch:async (url, options) => {
+    calls.push({url, options});
+    return Response.json(replies[url.split('/').pop()]);
+  }});
+  const sent = await signIn.email(post('email/send', {email:'ada@example.com'}), 'send');
+  assert.deepEqual(await sent.json(), {token:'otp-token'});
+  assert.equal(calls[0].url, 'https://directory.os.pl.xyz/v1/integrations/sign-in/email/send');
+  assert.equal(calls[0].options.headers.Authorization, `Bearer ${env.LABOS_INTEGRATION_KEY}`);
+
+  const verified = await signIn.email(post('email/verify', {token:'otp-token', code:'123456'}), 'verify');
+  assert.deepEqual(await verified.json(), {signedIn:true, name:'Ada Reader'});
+  assert.deepEqual(JSON.parse(calls[1].options.body), {partner:'neuro-atlas', token:'otp-token', code:'123456'});
+  const session = pair(cookies(verified).find(value => value.includes('atlas-labos=')));
+  assert.deepEqual(signIn.reader(get('session', {Cookie:session})), {memberUid:'member-1', name:'Ada Reader'});
+  assert.ok(!Buffer.from(session.split('=')[1].split('.')[0], 'base64url').toString().includes('ada@example.com'));
+});
+
+test('email code: a new address is asked for a name, and sign-up then signs in', async () => {
+  const replies = {verify:{status:'sign_up_required', signUpToken:'ticket', email:'new@example.com'}, 'sign-up':{status:'signed_in', member}};
+  const bodies = [];
+  const signIn = createLabosSignIn({env, fetch:async (url, options) => { bodies.push(JSON.parse(options.body)); return Response.json(replies[url.split('/').pop()]); }});
+  const verified = await signIn.email(post('email/verify', {token:'t', code:'123456'}), 'verify');
+  assert.deepEqual(await verified.json(), {signUpRequired:true, signUpToken:'ticket'});
+  assert.equal(cookies(verified).length, 0);
+  const created = await signIn.email(post('email/sign-up', {signUpToken:'ticket', name:'New Reader', agreed:true}), 'sign-up');
+  assert.deepEqual(await created.json(), {signedIn:true, name:'Ada Reader'});
+  assert.deepEqual(bodies[1], {signUpToken:'ticket', name:'New Reader', agreed:true});
+});
+
+test('email code: refuses other sites, bad input and passes on only known errors', async () => {
+  let status = 400, error = {error:'invalid_code', detail:'provider internals'};
+  const signIn = createLabosSignIn({env, fetch:async () => Response.json(error, {status})});
+  assert.equal((await signIn.email(post('email/send', {email:'a@example.com'}, {Origin:'https://evil.example'}), 'send')).status, 403);
+  assert.equal((await signIn.email(post('email/send', {email:'not an email'}), 'send')).status, 400);
+  assert.equal((await signIn.email(post('email/sign-up', {signUpToken:'t', name:'A', agreed:false}), 'sign-up')).status, 400);
+  assert.equal((await signIn.email(post('email/other', {}), 'other')).status, 404);
+  const wrong = await signIn.email(post('email/verify', {token:'t', code:'000000'}), 'verify');
+  assert.deepEqual([wrong.status, await wrong.json()], [400, {error:'invalid_code'}]);
+  status = 429; error = {error:'too_many_attempts'};
+  assert.equal((await signIn.email(post('email/verify', {token:'t', code:'000000'}), 'verify')).status, 429);
+  status = 500; error = {message:'stack trace'};
+  assert.deepEqual(await (await signIn.email(post('email/send', {email:'a@example.com'}), 'send')).json(), {error:'failed'});
+});
+
+test('a sign-in opened as a tab, not a pop-up, goes back to the Atlas page it came from', async () => {
+  const signIn = createLabosSignIn({env, fetch:async () => Response.json(member)});
+  const run = async back => {
+    const started = await signIn.start(get(`start?provider=github&return=${encodeURIComponent(back)}`));
+    const state = new URL(started.headers.get('location')).searchParams.get('state');
+    const jar = cookies(started).map(pair).join('; ');
+    return (await signIn.callback(get(`callback?state=${state}&code=c`, {Cookie:jar}))).text();
+  };
+  assert.match(await run(`${base}/field-velocity#citation-latency`), new RegExp(`location\\.replace\\("${origin}${base}/field-velocity#citation-latency"\\)`));
+  for (const bad of ['//evil.example/x', 'https://evil.example/', '/\\\\evil.example']) {
+    assert.match(await run(bad), new RegExp(`location\\.replace\\("${origin}${base}/"\\)`));
+  }
+});
+
+test('Google or GitHub passes the Terms consent on, and a new reader without it is asked to create an account', async () => {
+  const signIn = createLabosSignIn({env});
+  const agreed = new URL((await signIn.start(get('start?provider=google&agreed=1'))).headers.get('location'));
+  assert.equal(agreed.searchParams.get('agreed'), '1');
+  const plain = await signIn.start(get('start?provider=google'));
+  assert.equal(new URL(plain.headers.get('location')).searchParams.get('agreed'), null);
+  const state = new URL(plain.headers.get('location')).searchParams.get('state');
+  const page = await signIn.callback(get(`callback?state=${state}&error=sign_up_required`, {Cookie:pair(cookies(plain)[0])}));
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /no LabOS account for this email/);
+});

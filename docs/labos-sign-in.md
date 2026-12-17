@@ -12,6 +12,16 @@ Off by default. Chart comments ([chart-comments.md](chart-comments.md)) use it t
 
 No LabOS token reaches Atlas or the browser. The page only ever learns `{enabled, signedIn, name}`.
 
+## Sign-in in the card
+
+By default the comments card signs readers in itself, with no LabOS window:
+
+- **Email:** the reader types an email and the code LabOS emails them. Atlas's server calls `POST {LABOS_API_ORIGIN}/v1/integrations/sign-in/email/send|verify|sign-up` with the integration key, through `/api/labos/email/*`. A new address gets a name field; the account is created after the code is checked.
+- **Google or GitHub:** `/api/labos/start?provider=google|github` sends a small window to `{LABOS_API_ORIGIN}/v1/partner-sign-in/{provider}/start`, which shows only the provider's page. LabOS returns to the same callback with a one-time code, redeemed as above. If the window opened as a tab, the callback page returns to the Atlas page the reader came from.
+- **New readers** tick the Terms and Privacy Policy box first. Without it LabOS does not create an account for an unknown address and the window asks the reader to create one in the card.
+
+`NEXT_PUBLIC_LABOS_SIGN_IN_IN_CARD=false` at build time brings back the LabOS window.
+
 ## Configuration
 
 | Variable | Value |
