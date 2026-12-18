@@ -35,3 +35,34 @@ export function openLabosSignIn(entry: LabosEntry, done: () => void, win: Window
   win.addEventListener('focus', done);
   return () => { win.removeEventListener('message', message); win.removeEventListener('focus', done); channel?.close(); };
 }
+
+export type LabosProvider = 'google' | 'github';
+
+/** Google or GitHub sign-in in one small window that shows only the provider's page; same reporting as above. */
+export function openLabosProvider(provider: LabosProvider, done: () => void, agreed = false, win: Window = window): (() => void) | null {
+  const popup = win.open(`${atlasPath('/api/labos/start')}?provider=${provider}${agreed ? '&agreed=1' : ''}&return=${encodeURIComponent(win.location.pathname + win.location.search + win.location.hash)}`, LABOS_SIGN_IN_MESSAGE, 'popup,width=500,height=640');
+  if (!popup) return null;
+  const message = (event: MessageEvent) => { if (event.origin === win.location.origin && event.data?.type === LABOS_SIGN_IN_MESSAGE) done(); };
+  let channel: BroadcastChannel | null = null;
+  try { const opened = new BroadcastChannel(LABOS_SIGN_IN_MESSAGE); opened.onmessage = () => done(); channel = opened; } catch { /* optional */ }
+  win.addEventListener('message', message);
+  win.addEventListener('focus', done);
+  return () => { win.removeEventListener('message', message); win.removeEventListener('focus', done); channel?.close(); };
+}
+
+export type LabosEmailResult =
+  | {ok: true; token?: string; signedIn?: boolean; name?: string; signUpRequired?: boolean; signUpToken?: string}
+  | {ok: false; error: string};
+
+/** Email-code sign-in in the card: `send`, `verify` and `sign-up` on Atlas's own server, which talks to LabOS. */
+export async function labosEmail(action: 'send' | 'verify' | 'sign-up', body: Record<string, unknown>, win: Window = window): Promise<LabosEmailResult> {
+  try {
+    const response = await win.fetch(atlasPath(`/api/labos/email/${action}`), {
+      method:'POST', headers:{'Content-Type':'application/json', Accept:'application/json'}, body:JSON.stringify(body),
+      credentials:'same-origin', redirect:'error', cache:'no-store',
+    });
+    const value = await response.json().catch(() => null) as Record<string, unknown> | null;
+    if (!response.ok) return {ok:false, error:typeof value?.error === 'string' ? value.error : 'failed'};
+    return {ok:true, ...(value ?? {})};
+  } catch { return {ok:false, error:'failed'}; }
+}

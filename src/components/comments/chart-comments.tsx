@@ -11,6 +11,10 @@ import { navigatePerformance, setPerformanceFocusReturn } from "@/lib/field-velo
 import { openLabosSignIn } from "@/lib/labos-sign-in-client";
 import type { LabosEntry } from "@/lib/labos-sign-in/contracts";
 import { LabosMark } from "./labos-mark";
+import { LabosSignInCard } from "./labos-sign-in-card";
+
+/** Sign-in inside the card (email code, Google, GitHub). `NEXT_PUBLIC_LABOS_SIGN_IN_IN_CARD=false` at build time brings back the LabOS window. */
+const labosInCard = process.env.NEXT_PUBLIC_LABOS_SIGN_IN_IN_CARD !== "false";
 import { CommentPins } from "./comment-pins";
 
 /**
@@ -246,8 +250,12 @@ function CommentsBody({ entry, thread, reload, chartRoot, onApplyView, onWantOpe
             {count ? `${people.length} ${people.length === 1 ? "person is" : "people are"} discussing this chart` : "Be the first to comment on this chart"}</small>
         </div></div>
         <p>LabOS is the Protocol Labs network’s member platform. A free account lets you read discussions, pin notes to charts, and reply. Your name is shown with your comments.</p>
-        <button type="button" className="atlas-comments-labos" data-comments-sign-up onClick={() => signIn("signup")}><LabosMark size={18} />Create a free account</button>
-        <button type="button" className="atlas-comments-existing" data-comments-sign-in onClick={() => signIn("signin")}>Already have an account? <u>Sign in</u></button>
+        {labosInCard
+          ? <LabosSignInCard initial="signup" onSignedIn={() => { void reload().then(() => textarea.current?.focus()); }} />
+          : <>
+            <button type="button" className="atlas-comments-labos" data-comments-sign-up onClick={() => signIn("signup")}><LabosMark size={18} />Create a free account</button>
+            <button type="button" className="atlas-comments-existing" data-comments-sign-in onClick={() => signIn("signin")}>Already have an account? <u>Sign in</u></button>
+          </>}
       </div>
       {count > 0 && <div className="atlas-comments-veil" aria-hidden="true">{Array.from({ length: Math.min(count, 4) }, (_, i) => <div key={i} className="atlas-comments-veil-row"><span /><div><i /><i /><i /></div></div>)}</div>}
     </div>;
