@@ -151,13 +151,19 @@ test('signed-out chart readers are offered account creation first and can still 
     assert.match(gate.querySelector('p').textContent, /LabOS is the Protocol Labs network’s member platform/);
     assert.match(gate.querySelector('p').textContent, /Your name is shown with your comments/);
     const buttons = [...gate.querySelectorAll('button')];
-    assert.deepEqual(buttons.map(button => button.textContent), ['Create a free account', 'Already have an account? Sign in']);
+    assert.deepEqual(buttons.map(button => button.textContent), ['Create a free account', 'Continue with Google', 'Continue with GitHub', 'Already have an account? Sign in']);
     const opened = [];
     window.open = url => { opened.push(url); return null; };
-    await click(buttons[0]);
-    await click(buttons[1]);
+    await click(buttons[2]);
+    assert.deepEqual(opened, [], 'a new account needs the Terms accepted first');
+    assert.match(gate.querySelector('[role="alert"]').textContent, /Accept the Terms/);
+    assert.ok(gate.querySelector('.atlas-labos-consent[data-missing]'), 'the unchecked consent is marked');
+    await click(gate.querySelector('[data-comments-sign-in]'));
+    assert.deepEqual([...gate.querySelectorAll('button')].map(button => button.textContent), ['Continue with email', 'Continue with Google', 'Continue with GitHub', 'New here? Create a free account']);
+    await click([...gate.querySelectorAll('button')].find(button => button.textContent === 'Continue with GitHub'));
     const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
-    assert.deepEqual(opened, [`${base}/api/labos/start?mode=signup`, `${base}/api/labos/start`]);
+    assert.equal(opened.length, 1);
+    assert.ok(opened[0].startsWith(`${base}/api/labos/start?provider=github&return=`), opened[0]);
   }, { page: deepPage });
 });
 

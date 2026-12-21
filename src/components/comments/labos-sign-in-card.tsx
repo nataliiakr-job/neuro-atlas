@@ -17,6 +17,8 @@ const MESSAGES: Record<string, string> = {
 };
 const message = (error: string) => MESSAGES[error] ?? "Something went wrong. Try again.";
 
+const TERMS_NEEDED = "Accept the Terms and the Privacy Policy to create an account.";
+
 type Step =
   | { kind: "email" }
   | { kind: "code"; email: string; token: string }
@@ -53,7 +55,7 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
     const address = email.trim();
     if (!address) return setError("Enter your email.");
     if (signUp && !name.trim()) return setError("Enter your name.");
-    if (signUp && !agreed) return setError("Accept the Terms and the Privacy Policy to create an account.");
+    if (signUp && !agreed) return setError(TERMS_NEEDED);
     await sendCode(address);
   }
 
@@ -77,7 +79,7 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
     event.preventDefault();
     if (busy || step.kind !== "name") return;
     if (!name.trim()) return setError("Enter your name.");
-    if (!agreed) return setError("Accept the Terms and the Privacy Policy to create an account.");
+    if (!agreed) return setError(TERMS_NEEDED);
     setBusy(true); setError("");
     const result = await labosEmail("sign-up", { signUpToken: step.signUpToken, name: name.trim(), agreed: true });
     setBusy(false);
@@ -86,14 +88,14 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
   }
 
   function withProvider(provider: LabosProvider) {
-    if (signUp && !agreed) return setError("Accept the Terms and the Privacy Policy to create an account.");
+    if (signUp && !agreed) return setError(TERMS_NEEDED);
     setError(""); stopPopup.current?.();
     stopPopup.current = openLabosProvider(provider, () => { stopPopup.current?.(); stopPopup.current = null; onSignedIn(); }, signUp && agreed);
     if (!stopPopup.current) setError("Your browser blocked the sign-in window. Allow pop-ups for this site and try again.");
   }
 
-  const consent = <label className="atlas-labos-consent">
-    <input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} />
+  const consent = <label className="atlas-labos-consent" data-missing={(error === TERMS_NEEDED && !agreed) || undefined}>
+    <input type="checkbox" checked={agreed} onChange={event => { setAgreed(event.target.checked); if (error === TERMS_NEEDED) setError(""); }} />
     <span>I agree to Protocol Labs <a href={TERMS} target="_blank" rel="noreferrer">Terms of Service</a> and <a href={PRIVACY} target="_blank" rel="noreferrer">Privacy Policy</a></span>
   </label>;
 
@@ -105,14 +107,14 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
         {signUp && <input className="atlas-labos-input" aria-label="Your name" placeholder="Your name" autoComplete="name" maxLength={100} value={name} onChange={event => setName(event.target.value)} />}
         <input className="atlas-labos-input" type="email" aria-label="Email" placeholder="you@example.com" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
         {signUp && consent}
-        <button type="submit" className="atlas-comments-labos" disabled={busy}><LabosMark size={18} />{signUp ? "Create a free account" : "Continue with email"}</button>
+        <button type="submit" className="atlas-comments-labos" data-comments-sign-up={signUp || undefined} disabled={busy}><LabosMark size={18} />{signUp ? "Create a free account" : "Continue with email"}</button>
       </form>
       <div className="atlas-labos-or" aria-hidden="true"><span>or</span></div>
       <div className="atlas-labos-providers">
         <button type="button" className="atlas-labos-provider" onClick={() => withProvider("google")} disabled={busy}>Continue with Google</button>
         <button type="button" className="atlas-labos-provider" onClick={() => withProvider("github")} disabled={busy}>Continue with GitHub</button>
       </div>
-      <button type="button" className="atlas-comments-existing" onClick={() => { setMode(signUp ? "signin" : "signup"); setError(""); }}>
+      <button type="button" className="atlas-comments-existing" data-comments-sign-in onClick={() => { setMode(signUp ? "signin" : "signup"); setError(""); }}>
         {signUp ? <>Already have an account? <u>Sign in</u></> : <>New here? <u>Create a free account</u></>}
       </button>
     </>}
