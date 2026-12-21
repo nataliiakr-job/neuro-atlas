@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { labosEmail, openLabosProvider, type LabosProvider } from "@/lib/labos-sign-in-client";
 import type { LabosEntry } from "@/lib/labos-sign-in/contracts";
 import { LabosMark } from "./labos-mark";
@@ -40,6 +40,8 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
   const [error, setError] = useState("");
   const stopPopup = useRef<(() => void) | null>(null);
   const signUp = mode === "signup";
+  // Listen until the card goes away (signed in): the reader may come back to this page before the window is done.
+  useEffect(() => () => stopPopup.current?.(), []);
 
   async function sendCode(address: string) {
     setBusy(true); setError("");
@@ -90,7 +92,7 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
   function withProvider(provider: LabosProvider) {
     if (signUp && !agreed) return setError(TERMS_NEEDED);
     setError(""); stopPopup.current?.();
-    stopPopup.current = openLabosProvider(provider, () => { stopPopup.current?.(); stopPopup.current = null; onSignedIn(); }, signUp && agreed);
+    stopPopup.current = openLabosProvider(provider, onSignedIn, signUp && agreed);
     if (!stopPopup.current) setError("Your browser blocked the sign-in window. Allow pop-ups for this site and try again.");
   }
 

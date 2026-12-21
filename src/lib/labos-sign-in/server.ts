@@ -104,8 +104,10 @@ export function createLabosSignIn(options: Options = {}) {
   };
   function page(title: string, text: string, done: boolean, status: number, cookies: string[], back = `${atlasBasePath}/`) {
     const nonce = randomBytes(18).toString('base64');
-    // In a pop-up: tell the page and close. Opened as a tab instead (some browsers and in-app views): go back to Atlas.
-    const script = done ? `<script nonce="${nonce}">try{new BroadcastChannel(${JSON.stringify(LABOS_SIGN_IN_MESSAGE)}).postMessage('done')}catch(e){}var o=null;try{o=window.opener}catch(e){}if(o){try{o.postMessage({type:${JSON.stringify(LABOS_SIGN_IN_MESSAGE)}},${JSON.stringify(origin)})}catch(e){}window.close()}else{location.replace(${JSON.stringify(origin + back)})}</script>` : '';
+    // In a pop-up: tell the page and close. A provider page may cut `window.opener`, so the page that opened the window
+    // also answers over the channel. No answer (a tab, some in-app views): go back to Atlas.
+    const name = JSON.stringify(LABOS_SIGN_IN_MESSAGE);
+    const script = done ? `<script nonce="${nonce}">var o=null;try{o=window.opener}catch(e){}var t=setTimeout(function(){if(!o)location.replace(${JSON.stringify(origin + back)})},1000);try{var c=new BroadcastChannel(${name});c.onmessage=function(e){if(e.data==='close'){clearTimeout(t);window.close()}};c.postMessage('done')}catch(e){}if(o){try{o.postMessage({type:${name}},${JSON.stringify(origin)})}catch(e){}window.close()}</script>` : '';
     const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><p>${text}</p>${script}`;
     const response = new Response(html, {status, headers:{...headers, 'Content-Type':'text/html; charset=utf-8', 'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`}});
     for (const value of cookies) response.headers.append('Set-Cookie', value);
