@@ -17,8 +17,6 @@ const MESSAGES: Record<string, string> = {
 };
 const message = (error: string) => MESSAGES[error] ?? "Something went wrong. Try again.";
 
-const TERMS_NEEDED = "Accept the Terms and the Privacy Policy to create an account.";
-
 type Step =
   | { kind: "email" }
   | { kind: "code"; email: string; token: string }
@@ -26,7 +24,7 @@ type Step =
 
 /**
  * Sign-in to LabOS inside the comments card (LAB-3563): an email and a code typed right here, or Google or GitHub in
- * one small window with only the provider's page. A new reader gives a name and accepts the Terms; the account is a
+ * one small window with only the provider's page. A new reader gives a name and agrees to the Terms by creating the account; the account is a
  * LabOS one. `onSignedIn` reloads the thread.
  */
 export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; onSignedIn: () => void }) {
@@ -35,7 +33,6 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
-  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const stopPopup = useRef<(() => void) | null>(null);
@@ -57,7 +54,6 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
     const address = email.trim();
     if (!address) return setError("Enter your email.");
     if (signUp && !name.trim()) return setError("Enter your name.");
-    if (signUp && !agreed) return setError(TERMS_NEEDED);
     await sendCode(address);
   }
 
@@ -67,7 +63,7 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
     if (!code.trim()) return setError("Enter the code from the email.");
     setBusy(true); setError("");
     const result = await labosEmail("verify", {
-      token: step.token, code: code.trim(), ...(signUp && name.trim() && agreed ? { name: name.trim(), agreed: true } : {}),
+      token: step.token, code: code.trim(), ...(signUp && name.trim() ? { name: name.trim(), agreed: true } : {}),
     });
     setBusy(false);
     if (!result.ok) return setError(message(result.error));
@@ -81,7 +77,6 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
     event.preventDefault();
     if (busy || step.kind !== "name") return;
     if (!name.trim()) return setError("Enter your name.");
-    if (!agreed) return setError(TERMS_NEEDED);
     setBusy(true); setError("");
     const result = await labosEmail("sign-up", { signUpToken: step.signUpToken, name: name.trim(), agreed: true });
     setBusy(false);
@@ -90,16 +85,13 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
   }
 
   function withProvider(provider: LabosProvider) {
-    if (signUp && !agreed) return setError(TERMS_NEEDED);
     setError(""); stopPopup.current?.();
-    stopPopup.current = openLabosProvider(provider, onSignedIn, signUp && agreed);
+    stopPopup.current = openLabosProvider(provider, onSignedIn, signUp);
     if (!stopPopup.current) setError("Your browser blocked the sign-in window. Allow pop-ups for this site and try again.");
   }
 
-  const consent = <label className="atlas-labos-consent" data-missing={(error === TERMS_NEEDED && !agreed) || undefined}>
-    <input type="checkbox" checked={agreed} onChange={event => { setAgreed(event.target.checked); if (error === TERMS_NEEDED) setError(""); }} />
-    <span>I agree to Protocol Labs <a href={TERMS} target="_blank" rel="noreferrer">Terms of Service</a> and <a href={PRIVACY} target="_blank" rel="noreferrer">Privacy Policy</a></span>
-  </label>;
+  // Creating an account is the consent, so the documents are named next to the buttons that do it.
+  const terms = <p className="atlas-labos-terms">By creating an account{step.kind === "email" ? " with email, Google or GitHub" : ""}, you agree to the Protocol Labs <a href={TERMS} target="_blank" rel="noreferrer">Terms of Service</a> and <a href={PRIVACY} target="_blank" rel="noreferrer">Privacy Policy</a>.</p>;
 
   return <div className="atlas-labos-card" data-labos-sign-in={step.kind}>
     {error && <p className="atlas-comments-error" role="alert">{error}</p>}
@@ -108,7 +100,6 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
       <form className="atlas-labos-form" onSubmit={onEmail} noValidate>
         {signUp && <input className="atlas-labos-input" aria-label="Your name" placeholder="Your name" autoComplete="name" maxLength={100} value={name} onChange={event => setName(event.target.value)} />}
         <input className="atlas-labos-input" type="email" aria-label="Email" placeholder="you@example.com" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
-        {signUp && consent}
         <button type="submit" className="atlas-comments-labos" data-comments-sign-up={signUp || undefined} disabled={busy}><LabosMark size={18} />{signUp ? "Create a free account" : "Continue with email"}</button>
       </form>
       <div className="atlas-labos-or" aria-hidden="true"><span>or</span></div>
@@ -116,6 +107,7 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
         <button type="button" className="atlas-labos-provider" onClick={() => withProvider("google")} disabled={busy}>Continue with Google</button>
         <button type="button" className="atlas-labos-provider" onClick={() => withProvider("github")} disabled={busy}>Continue with GitHub</button>
       </div>
+      {signUp && terms}
       <button type="button" className="atlas-comments-existing" data-comments-sign-in onClick={() => { setMode(signUp ? "signin" : "signup"); setError(""); }}>
         {signUp ? <>Already have an account? <u>Sign in</u></> : <>New here? <u>Create a free account</u></>}
       </button>
@@ -134,7 +126,7 @@ export function LabosSignInCard({ initial, onSignedIn }: { initial: LabosEntry; 
     {step.kind === "name" && <form className="atlas-labos-form" onSubmit={onName} noValidate>
       <p><b>{step.email}</b> has no LabOS account yet. Add your name to create one.</p>
       <input className="atlas-labos-input" aria-label="Your name" placeholder="Your name" autoComplete="name" maxLength={100} value={name} onChange={event => setName(event.target.value)} autoFocus />
-      {consent}
+      {terms}
       <button type="submit" className="atlas-comments-labos" disabled={busy}><LabosMark size={18} />Create a free account</button>
     </form>}
   </div>;

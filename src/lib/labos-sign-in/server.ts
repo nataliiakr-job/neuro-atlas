@@ -128,7 +128,7 @@ export function createLabosSignIn(options: Options = {}) {
       // Google or GitHub straight from the Atlas card: the LabOS API sends the window to the provider and back here.
       target = new URL(`/v1/partner-sign-in/${provider}/start`, apiOrigin!);
       target.search = authorize.search;
-      // The reader ticked the Terms box in the card, so LabOS may create an account for a new address.
+      // The reader chose to create an account, next to the Terms in the card, so LabOS may create an account for a new address.
       if (new URL(request.url).searchParams.get('agreed') === '1') target.searchParams.set('agreed', '1');
     } else if (new URL(request.url).searchParams.get('mode') === 'signup') {
       // LabOS's partner page offers account creation. Going there without #login
@@ -149,7 +149,7 @@ export function createLabosSignIn(options: Options = {}) {
     const state = params.get('state') ?? '', code = params.get('code') ?? '';
     const expected = cookieValue(request, stateCookie) ?? '';
     if (params.get('error') === 'sign_up_required' && STATE.test(state) && same(state, expected)) {
-      return page('Create your account first', 'There is no LabOS account for this email yet. Close this window, tick the Terms box in the comments card and choose Create a free account.', false, 200, [setState('', 0), setReturn('', 0)]);
+      return page('Create your account first', 'There is no LabOS account for this email yet. Close this window, choose Create a free account in the comments card and try again.', false, 200, [setState('', 0), setReturn('', 0)]);
     }
     // The state cookie binds the code to the browser that started the sign-in. One attempt per state.
     if (!STATE.test(state) || !STATE.test(expected) || !same(state, expected) || !code || code.length > 512) return failed();

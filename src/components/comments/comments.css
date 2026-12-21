@@ -163,10 +163,8 @@
 .atlas-labos-form p { font-size: .8125rem; line-height: 1.5; color: var(--muted); }
 .atlas-labos-input { box-sizing: border-box; width: 100%; min-height: 40px; padding: .5rem .7rem; border: 1px solid var(--border-strong); border-radius: .6rem; background: var(--surface); color: var(--foreground); font: inherit; font-size: .8125rem; }
 .atlas-labos-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
-.atlas-labos-consent { display: flex; align-items: flex-start; gap: .45rem; font-size: .75rem; line-height: 1.45; color: var(--muted); }
-.atlas-labos-consent[data-missing] { color: var(--negative); }
-.atlas-labos-consent[data-missing] input { outline: 2px solid var(--negative); outline-offset: 1px; }
-.atlas-labos-consent a { color: var(--accent); }
+.atlas-comments-gate .atlas-labos-terms { margin: 0; font-size: .75rem; line-height: 1.45; color: var(--muted); }
+.atlas-labos-terms a { color: var(--accent); }
 .atlas-labos-or { display: flex; align-items: center; gap: .6rem; font-size: .6875rem; color: var(--muted); }
 .atlas-labos-or::before, .atlas-labos-or::after { content: ""; flex: 1; height: 1px; background: var(--border-strong); }
 .atlas-labos-providers { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
