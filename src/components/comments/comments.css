@@ -167,8 +167,8 @@
 .atlas-labos-terms a { color: var(--accent); }
 .atlas-labos-or { display: flex; align-items: center; gap: .6rem; font-size: .6875rem; color: var(--muted); }
 .atlas-labos-or::before, .atlas-labos-or::after { content: ""; flex: 1; height: 1px; background: var(--border-strong); }
-.atlas-labos-providers { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
-.atlas-labos-provider { min-height: 40px; border: 1px solid var(--border-strong); border-radius: .6rem; background: var(--surface); color: var(--foreground); font-size: .8125rem; font-weight: 500; cursor: pointer; }
+.atlas-labos-providers { display: flex; flex-direction: column; gap: .5rem; }
+.atlas-labos-provider { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 40px; border: 1px solid var(--border-strong); border-radius: .6rem; background: var(--surface); color: var(--foreground); font-size: .8125rem; font-weight: 500; cursor: pointer; }
 .atlas-labos-provider:hover { border-color: var(--foreground); }
 .atlas-labos-provider:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .atlas-labos-links { display: flex; justify-content: space-between; }
