@@ -81,7 +81,6 @@ export function LabosSignInCard({ onSignedIn }: { onSignedIn: () => void }) {
   function withProvider(provider: LabosProvider) {
     setError(""); stopPopup.current?.();
     stopPopup.current = openLabosProvider(provider, onSignedIn, true);
-    if (!stopPopup.current) setError("Your browser blocked the sign-in window. Allow pop-ups for this site and try again.");
   }
 
   // Continuing is the consent (a new reader gets an account), so the documents are named under the buttons.

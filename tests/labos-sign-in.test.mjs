@@ -213,6 +213,14 @@ test('a sign-in opened as a tab, not a pop-up, goes back to the Atlas page it ca
   }
 });
 
+test('a blocked sign-in window falls back to signing in in the same tab', () => {
+  const assigned = [];
+  const win = Object.assign(new EventTarget(), {location:Object.assign(new URL(`${origin}${base}/field-velocity#citation-latency`), {assign:url => assigned.push(url)}), screenX:0, screenY:0, outerWidth:1200, outerHeight:800, open:() => null});
+  const stop = openLabosProvider('google', () => {}, true, win);
+  assert.equal(typeof stop, 'function');
+  assert.deepEqual(assigned, [`${base}/api/labos/start?provider=google&agreed=1&return=${encodeURIComponent(`${base}/field-velocity#citation-latency`)}`]);
+});
+
 test('the page that opened the sign-in window tells it to close, and centres it over itself', async () => {
   const opened = [];
   const win = Object.assign(new EventTarget(), {location:new URL(`${origin}${base}/field-velocity`), screenX:1000, screenY:100, outerWidth:1500, outerHeight:840, open:(url, name, features) => { opened.push(features); return {}; }});

@@ -52,9 +52,11 @@ export function openLabosSignIn(entry: LabosEntry, done: () => void, win: Window
 export type LabosProvider = 'google' | 'github';
 
 /** Google or GitHub sign-in in one small window that shows only the provider's page; same reporting as above. */
-export function openLabosProvider(provider: LabosProvider, done: () => void, agreed = false, win: Window = window): (() => void) | null {
-  const popup = win.open(`${atlasPath('/api/labos/start')}?provider=${provider}${agreed ? '&agreed=1' : ''}&return=${encodeURIComponent(win.location.pathname + win.location.search + win.location.hash)}`, LABOS_SIGN_IN_MESSAGE, centred(win, 500, 640));
-  if (!popup) return null;
+export function openLabosProvider(provider: LabosProvider, done: () => void, agreed = false, win: Window = window): () => void {
+  const url = `${atlasPath('/api/labos/start')}?provider=${provider}${agreed ? '&agreed=1' : ''}&return=${encodeURIComponent(win.location.pathname + win.location.search + win.location.hash)}`;
+  const popup = win.open(url, LABOS_SIGN_IN_MESSAGE, centred(win, 500, 640));
+  // A blocked window (pop-up blocker, in-app browser): sign in in this tab; the callback page brings the reader back here.
+  if (!popup) { win.location.assign(url); return () => {}; }
   return whenReported(done, win);
 }
 

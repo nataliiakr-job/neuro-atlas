@@ -155,7 +155,7 @@ test('signed-out chart readers get Google and GitHub first, then email, in one p
     assert.equal(gate.querySelectorAll('input').length, 1, 'only the email field');
     assert.match(gate.querySelector('.atlas-labos-terms').textContent, /By continuing, you agree to the Protocol Labs Terms of Service and Privacy Policy/);
     const opened = [];
-    window.open = url => { opened.push(url); return null; };
+    window.open = url => { opened.push(url); return {}; };
     await click(buttons[0]);
     const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
     assert.equal(opened.length, 1);
