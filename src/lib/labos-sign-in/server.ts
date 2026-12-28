@@ -81,6 +81,9 @@ export function createLabosSignIn(options: Options = {}) {
   const setState = (value: string, maxAge: number) => cookie(stateCookie, value, `${atlasBasePath}/api/labos`, maxAge);
   const returnCookie = `${sessionCookie}-return`;
   const setReturn = (value: string, maxAge: number) => cookie(returnCookie, value, `${atlasBasePath}/api/labos`, maxAge);
+  const presentationCookie = `${sessionCookie}-presentation`;
+  const setPresentation = (value: string, maxAge: number) => cookie(presentationCookie, value, `${atlasBasePath}/api/labos`, maxAge);
+  const clearAttempt = () => [setState('', 0), setReturn('', 0), setPresentation('', 0)];
   const sign = (payload: string) => createHmac('sha256', secret).update(`atlas-labos-session-v1:${payload}`).digest('base64url');
 
   function reader(request: Request): LabosReader | null {
@@ -113,7 +116,7 @@ export function createLabosSignIn(options: Options = {}) {
     for (const value of cookies) response.headers.append('Set-Cookie', value);
     return response;
   }
-  const failed = () => page('Sign-in did not finish', 'Sign-in did not finish. Close this window and try again from Neuro Atlas.', false, 400, [setState('', 0), setReturn('', 0)]);
+  const failed = () => page('Sign-in did not finish', 'Sign-in did not finish. Close this window and try again from Neuro Atlas.', false, 400, clearAttempt());
 
   async function start(request: Request) {
     if (!sameOrigin(request, false)) return json({error:'forbidden'}, 403);
@@ -123,14 +126,15 @@ export function createLabosSignIn(options: Options = {}) {
     authorize.searchParams.set('redirect_uri', callbackUrl);
     authorize.searchParams.set('state', state);
     let target = authorize;
-    const provider = new URL(request.url).searchParams.get('provider') ?? '';
+    const query = new URL(request.url).searchParams;
+    const provider = query.get('provider') ?? '';
     if (PROVIDERS.has(provider)) {
       // Google or GitHub straight from the Atlas card: the LabOS API sends the window to the provider and back here.
       target = new URL(`/v1/partner-sign-in/${provider}/start`, apiOrigin!);
       target.search = authorize.search;
       // The reader chose to create an account, next to the Terms in the card, so LabOS may create an account for a new address.
-      if (new URL(request.url).searchParams.get('agreed') === '1') target.searchParams.set('agreed', '1');
-    } else if (new URL(request.url).searchParams.get('mode') === 'signup') {
+      if (query.get('agreed') === '1') target.searchParams.set('agreed', '1');
+    } else if (query.get('mode') === 'signup') {
       // LabOS's partner page offers account creation. Going there without #login
       // skips the automatic login dialog and preserves the normal authorization return.
       target = new URL('/sign-in', authorize.origin);
@@ -138,8 +142,11 @@ export function createLabosSignIn(options: Options = {}) {
     }
     const response = new Response(null, {status:302, headers:{...headers, Location:target.toString()}});
     response.headers.append('Set-Cookie', setState(state, STATE_SECONDS));
-    const back = returnPath(new URL(request.url).searchParams.get('return'));
+    const back = returnPath(query.get('return'));
     if (back) response.headers.append('Set-Cookie', setReturn(encodeURIComponent(back), STATE_SECONDS));
+    // Remember the presentation alongside this attempt. A same-tab callback must not join the popup protocol.
+    const inTab = PROVIDERS.has(provider) && query.get('presentation') === 'tab';
+    response.headers.append('Set-Cookie', inTab ? setPresentation('tab', STATE_SECONDS) : setPresentation('', 0));
     return response;
   }
   async function callback(request: Request) {
@@ -149,7 +156,7 @@ export function createLabosSignIn(options: Options = {}) {
     const state = params.get('state') ?? '', code = params.get('code') ?? '';
     const expected = cookieValue(request, stateCookie) ?? '';
     if (params.get('error') === 'sign_up_required' && STATE.test(state) && same(state, expected)) {
-      return page('Create your account first', 'There is no LabOS account for this email yet. Close this window, choose Create a free account in the comments card and try again.', false, 200, [setState('', 0), setReturn('', 0)]);
+      return page('Create your account first', 'There is no LabOS account for this email yet. Close this window, choose Create a free account in the comments card and try again.', false, 200, clearAttempt());
     }
     // The state cookie binds the code to the browser that started the sign-in. One attempt per state.
     if (!STATE.test(state) || !STATE.test(expected) || !same(state, expected) || !code || code.length > 512) return failed();
@@ -162,7 +169,14 @@ export function createLabosSignIn(options: Options = {}) {
       const member = memberSchema.parse(await response.json());
       let back: string | null = null;
       try { back = returnPath(decodeURIComponent(cookieValue(request, returnCookie) ?? '')); } catch { /* keep the home page */ }
-      return page('Signed in', 'You are signed in. You can close this window and return to Neuro Atlas.', true, 200, [sessionFor({memberUid:member.memberUid, name:member.name}), setState('', 0), setReturn('', 0)], back ?? `${atlasBasePath}/`);
+      const destination = back ?? `${atlasBasePath}/`;
+      const cookies = [sessionFor({memberUid:member.memberUid, name:member.name}), ...clearAttempt()];
+      if (cookieValue(request, presentationCookie) === 'tab') {
+        const redirect = new Response(null, {status:303, headers:{...headers, Location:origin + destination}});
+        for (const value of cookies) redirect.headers.append('Set-Cookie', value);
+        return redirect;
+      }
+      return page('Signed in', 'You are signed in. You can close this window and return to Neuro Atlas.', true, 200, cookies, destination);
     } catch { return failed(); } // Never expose provider bodies/errors or transport exceptions.
   }
   const sessionFor = (member: LabosReader) => {

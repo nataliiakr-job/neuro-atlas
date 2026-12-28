@@ -56,7 +56,7 @@ export function openLabosProvider(provider: LabosProvider, done: () => void, agr
   const url = `${atlasPath('/api/labos/start')}?provider=${provider}${agreed ? '&agreed=1' : ''}&return=${encodeURIComponent(win.location.pathname + win.location.search + win.location.hash)}`;
   const popup = win.open(url, LABOS_SIGN_IN_MESSAGE, centred(win, 500, 640));
   // A blocked window (pop-up blocker, in-app browser): sign in in this tab; the callback page brings the reader back here.
-  if (!popup) { win.location.assign(url); return () => {}; }
+  if (!popup) { win.location.assign(`${url}&presentation=tab`); return () => {}; }
   return whenReported(done, win);
 }
 
